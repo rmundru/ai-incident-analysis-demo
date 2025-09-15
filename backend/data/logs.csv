@@ -1,0 +1,61 @@
+timestamp,service,level,message,incident_id,host,correlation_id
+2024-01-15T14:15:00Z,payment-api,WARN,"Database connection pool reaching 85% capacity",INC-2024-001,payment-srv-01,conn-pool-001
+2024-01-15T14:25:00Z,payment-api,ERROR,"Connection pool exhausted - unable to acquire connection",INC-2024-001,payment-srv-01,req-001-abc123
+2024-01-15T14:26:00Z,payment-api,ERROR,"HTTP 503 Service Unavailable returned to client",INC-2024-001,payment-srv-02,req-002-def456
+2024-01-15T14:27:00Z,auth-service,WARN,"Database connection timeout after 30s",INC-2024-001,auth-srv-01,req-003-ghi789
+2024-01-15T14:28:00Z,mobile-app-api,ERROR,"Authentication service unreachable",INC-2024-001,mobile-srv-01,req-004-jkl012
+2024-01-15T14:29:00Z,payment-api,FATAL,"Circuit breaker opened - too many failures",INC-2024-001,payment-srv-01,req-005-mno345
+2024-01-15T14:35:00Z,payment-api,INFO,"Attempting database connection recovery",INC-2024-001,payment-srv-01,recovery-001
+2024-01-20T09:05:00Z,database-cluster,WARN,"Connection pool size reaching maximum (95%)",INC-2024-002,db-primary-01,conn-pool-002
+2024-01-20T09:12:00Z,search-service,ERROR,"Database query timeout after 45s",INC-2024-002,search-srv-01,query-timeout-001
+2024-01-20T09:14:00Z,database-cluster,ERROR,"Connection refused - max_connections reached",INC-2024-002,db-primary-01,conn-limit-001
+2024-01-20T09:15:00Z,search-service,FATAL,"Unable to establish database connection",INC-2024-002,search-srv-02,db-conn-failed-001
+2024-01-20T09:20:00Z,database-cluster,WARN,"Slow query detected: SELECT * FROM products WHERE category LIKE '%electronics%'",INC-2024-002,db-primary-01,slow-query-001
+2024-01-25T16:30:00Z,cdn-service,INFO,"Cache invalidation started for product images",INC-2024-003,cdn-edge-01,cache-inv-001
+2024-01-25T16:42:00Z,image-service,WARN,"High cache miss ratio detected (85%)",INC-2024-003,img-srv-01,cache-miss-001
+2024-01-25T16:45:00Z,cdn-service,ERROR,"Mass cache eviction triggered - 95% of entries invalidated",INC-2024-003,cdn-edge-02,cache-evict-001
+2024-01-25T16:47:00Z,image-service,ERROR,"Image loading timeout - origin server overloaded",INC-2024-003,img-srv-02,origin-timeout-001
+2024-02-01T11:10:00Z,email-service,WARN,"SMTP connection taking longer than usual",INC-2024-004,email-srv-01,smtp-slow-001
+2024-02-01T11:18:00Z,notification-system,ERROR,"Email delivery failed - SMTP timeout",INC-2024-004,notif-srv-01,smtp-timeout-001
+2024-02-01T11:20:00Z,email-service,ERROR,"SMTP server configuration mismatch detected",INC-2024-004,email-srv-01,smtp-config-001
+2024-02-01T11:25:00Z,notification-system,WARN,"Switching to backup email provider",INC-2024-004,notif-srv-01,backup-switch-001
+2024-02-10T18:20:00Z,load-balancer,INFO,"Primary load balancer health check started",INC-2024-005,lb-primary-01,health-check-001
+2024-02-10T18:28:00Z,load-balancer,ERROR,"Primary load balancer unresponsive",INC-2024-005,lb-monitor-01,lb-fail-001
+2024-02-10T18:30:00Z,api-gateway,FATAL,"Load balancer failover failed - secondary not ready",INC-2024-005,gateway-01,failover-fail-001
+2024-02-10T18:32:00Z,load-balancer,ERROR,"Manual failover required - automatic process failed",INC-2024-005,lb-secondary-01,manual-req-001
+2024-02-15T22:00:00Z,redis-cluster,INFO,"Network maintenance window started",INC-2024-006,redis-node-01,maintenance-001
+2024-02-15T22:08:00Z,redis-cluster,WARN,"Cluster node communication degraded",INC-2024-006,redis-node-02,comm-degrad-001
+2024-02-15T22:10:00Z,session-service,ERROR,"Redis cluster split-brain detected",INC-2024-006,session-srv-01,split-brain-001
+2024-02-15T22:12:00Z,redis-cluster,FATAL,"Quorum lost - cluster unstable",INC-2024-006,redis-node-03,quorum-lost-001
+2024-02-28T03:30:00Z,analytics-service,INFO,"Weekly report generation started",INC-2024-007,analytics-srv-01,report-start-001
+2024-02-28T03:42:00Z,reporting-db,WARN,"Memory usage at 85% during batch processing",INC-2024-007,report-db-01,memory-warn-001
+2024-02-28T03:45:00Z,analytics-service,ERROR,"OutOfMemoryError during large dataset processing",INC-2024-007,analytics-srv-01,oom-error-001
+2024-02-28T03:47:00Z,reporting-db,FATAL,"Database connection killed due to memory pressure",INC-2024-007,report-db-01,conn-killed-001
+2024-03-05T07:10:00Z,shipping-api,INFO,"Third-party shipping provider integration started",INC-2024-008,shipping-srv-01,3p-integration-001
+2024-03-05T07:15:00Z,shipping-api,WARN,"Third-party API response time degraded (8000ms)",INC-2024-008,shipping-srv-01,slow-response-001
+2024-03-05T07:18:00Z,shipping-api,ERROR,"Third-party API timeout after 60 seconds",INC-2024-008,shipping-srv-02,api-timeout-001
+2024-03-05T07:20:00Z,checkout-service,FATAL,"Shipping cost calculation failed - service timeout",INC-2024-008,checkout-srv-01,calc-fail-001
+2024-03-05T07:22:00Z,shipping-api,ERROR,"Circuit breaker opened due to high failure rate",INC-2024-008,shipping-srv-01,circuit-open-001
+2024-03-12T14:05:00Z,message-queue,WARN,"Disk usage at 90% - log retention needed",INC-2024-009,mq-broker-01,disk-warn-001
+2024-03-12T14:12:00Z,order-processing,ERROR,"Message queue disk full - unable to persist messages",INC-2024-009,order-srv-01,disk-full-001
+2024-03-12T14:15:00Z,message-queue,FATAL,"Broker shutdown due to disk space exhaustion",INC-2024-009,mq-broker-01,broker-down-001
+2024-03-18T12:25:00Z,ssl-gateway,WARN,"SSL certificate expiring in 5 days",INC-2024-010,ssl-gw-01,cert-expiry-warn-001
+2024-03-18T12:30:00Z,certificate-manager,ERROR,"SSL certificate expired - blocking connections",INC-2024-010,cert-mgr-01,cert-expired-001
+2024-03-18T12:32:00Z,ssl-gateway,FATAL,"All HTTPS connections failing - certificate invalid",INC-2024-010,ssl-gw-02,https-fail-001
+2024-03-25T08:50:00Z,search-service,INFO,"Elasticsearch index rebuild started",INC-2024-011,search-srv-01,rebuild-start-001
+2024-03-25T08:58:00Z,elasticsearch,WARN,"Hardware failure detected on primary node",INC-2024-011,es-node-01,hw-fail-warn-001
+2024-03-25T09:00:00Z,search-service,ERROR,"Index corruption detected during rebuild",INC-2024-011,search-srv-01,index-corrupt-001
+2024-03-25T09:02:00Z,elasticsearch,FATAL,"Primary shard unrecoverable - data loss detected",INC-2024-011,es-node-01,shard-fail-001
+2024-04-02T16:35:00Z,backup-service,INFO,"Daily backup verification started",INC-2024-012,backup-srv-01,verify-start-001
+2024-03-18T12:15:00Z,ssl-gateway,WARN,"SSL certificate expiring in 7 days",INC-2024-010,ssl-gw-01,cert-warn-001
+2024-03-18T12:25:00Z,certificate-manager,ERROR,"Certificate renewal process failed - permission denied",INC-2024-010,cert-mgr-01,renewal-fail-001
+2024-03-18T12:30:00Z,ssl-gateway,FATAL,"SSL certificate expired - all HTTPS connections failing",INC-2024-010,ssl-gw-01,cert-expired-001
+2024-03-18T12:32:00Z,api-gateway,ERROR,"Upstream SSL verification failed",INC-2024-010,api-gw-01,ssl-verify-fail-001
+2024-03-18T12:35:00Z,certificate-manager,ERROR,"Auto-renewal script permissions issue: chmod 755 required",INC-2024-010,cert-mgr-01,chmod-error-001
+2024-03-25T08:45:00Z,search-service,WARN,"Elasticsearch cluster health degraded",INC-2024-011,search-srv-01,cluster-health-001
+2024-03-25T08:58:00Z,elasticsearch,ERROR,"Primary shard corruption detected during reindex",INC-2024-011,es-node-01,shard-corrupt-001
+2024-03-25T09:00:00Z,search-service,FATAL,"Search index completely unavailable - all queries failing",INC-2024-011,search-srv-02,index-down-001
+2024-03-25T09:02:00Z,elasticsearch,ERROR,"Disk write error during index rebuild process",INC-2024-011,es-node-01,disk-write-error-001
+2024-03-25T09:05:00Z,search-service,ERROR,"Product catalog search returning empty results",INC-2024-011,search-srv-01,empty-results-001
+2024-04-02T16:42:00Z,data-protection,WARN,"Backup integrity check found inconsistencies",INC-2024-012,backup-srv-01,integrity-warn-001
+2024-04-02T16:45:00Z,backup-service,ERROR,"Backup validation failed - corrupted archive detected",INC-2024-012,backup-srv-02,backup-corrupt-001
