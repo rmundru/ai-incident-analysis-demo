@@ -298,33 +298,42 @@ def analyze_incident(incident_id: int, force_regenerate: bool = False, provider:
         if cached_analysis:
             try:
                 cached_data = json.loads(cached_analysis.analysis_data)
-                evidence_summary = cached_data.get("evidence_summary", {})
-                confidence_assessment = cached_data.get("confidence_assessment", {})
                 
-                return AIAnalysisResult(
-                    root_cause_hypothesis=cached_data.get("root_cause_hypothesis", "Analysis completed"),
-                    evidence_summary=EvidenceSummary(
-                        log_analysis=evidence_summary.get("log_analysis", "No log analysis available"),
-                        change_correlation=evidence_summary.get("change_correlation", "No change correlation analysis"),
-                        metric_analysis=evidence_summary.get("metric_analysis", "No metrics analysis available"),
-                        historical_pattern=evidence_summary.get("historical_pattern", "No historical pattern analysis")
-                    ),
-                    technical_findings=cached_data.get("technical_findings", ["Cached analysis available"]),
-                    immediate_actions=cached_data.get("immediate_actions", ["Review cached analysis"]),
-                    preventive_measures=cached_data.get("preventive_measures", ["Implement standard monitoring"]),
-                    confidence_assessment=ConfidenceAssessment(
-                        level=confidence_assessment.get("level", "Low"),
-                        reasoning=confidence_assessment.get("reasoning", "Cached analysis")
-                    ),
-                    estimated_resolution_time=cached_data.get("estimated_resolution_time", "Time estimate not available"),
-                    past_incidents=cached_data.get("past_incidents", []),
-                    # New SRE report format
-                    sre_incident_report=cached_data.get("sre_incident_report"),
-                    # Legacy compatibility
-                    potential_causes=cached_data.get("technical_findings", ["Cached analysis"]),
-                    suggested_actions=cached_data.get("immediate_actions", ["Review cached analysis"]),
-                    severity_assessment=cached_data.get("root_cause_hypothesis", "Cached analysis")
-                )
+                # Check if cached analysis has SRE format - if not, regenerate
+                if not cached_data.get("sre_incident_report"):
+                    print(f"🔄 Cached analysis missing SRE format for incident {incident_id}, regenerating...")
+                    # Delete old cache and regenerate
+                    db.delete(cached_analysis)
+                    db.commit()
+                else:
+                    print(f"✅ Using cached SRE analysis for incident {incident_id}")
+                    evidence_summary = cached_data.get("evidence_summary", {})
+                    confidence_assessment = cached_data.get("confidence_assessment", {})
+                    
+                    return AIAnalysisResult(
+                        root_cause_hypothesis=cached_data.get("root_cause_hypothesis", "Analysis completed"),
+                        evidence_summary=EvidenceSummary(
+                            log_analysis=evidence_summary.get("log_analysis", "No log analysis available"),
+                            change_correlation=evidence_summary.get("change_correlation", "No change correlation analysis"),
+                            metric_analysis=evidence_summary.get("metric_analysis", "No metrics analysis available"),
+                            historical_pattern=evidence_summary.get("historical_pattern", "No historical pattern analysis")
+                        ),
+                        technical_findings=cached_data.get("technical_findings", ["Cached analysis available"]),
+                        immediate_actions=cached_data.get("immediate_actions", ["Review cached analysis"]),
+                        preventive_measures=cached_data.get("preventive_measures", ["Implement standard monitoring"]),
+                        confidence_assessment=ConfidenceAssessment(
+                            level=confidence_assessment.get("level", "Low"),
+                            reasoning=confidence_assessment.get("reasoning", "Cached analysis")
+                        ),
+                        estimated_resolution_time=cached_data.get("estimated_resolution_time", "Time estimate not available"),
+                        past_incidents=cached_data.get("past_incidents", []),
+                        # New SRE report format
+                        sre_incident_report=cached_data.get("sre_incident_report"),
+                        # Legacy compatibility
+                        potential_causes=cached_data.get("technical_findings", ["Cached analysis"]),
+                        suggested_actions=cached_data.get("immediate_actions", ["Review cached analysis"]),
+                        severity_assessment=cached_data.get("root_cause_hypothesis", "Cached analysis")
+                    )
             except Exception as e:
                 print(f"Error loading cached analysis: {e}")
                 # Continue to regenerate if cache is corrupted
@@ -415,6 +424,35 @@ def analyze_incident(incident_id: int, force_regenerate: bool = False, provider:
             suggested_actions=["Review system logs manually", "Escalate to engineering team", "Check recent deployments"],
             severity_assessment=f"{incident.priority} priority incident requires immediate attention"
         )
+
+@app.post("/api/clear-old-analysis-cache")
+def clear_old_analysis_cache(db: Session = Depends(get_db)):
+    """Clear cached analyses that don't have SRE format to force regeneration"""
+    import json
+    try:
+        cached_analyses = db.query(AnalysisResult).all()
+        cleared_count = 0
+        
+        for cached_analysis in cached_analyses:
+            try:
+                cached_data = json.loads(cached_analysis.analysis_data)
+                if not cached_data.get("sre_incident_report"):
+                    print(f"🗑️ Clearing old cache for incident {cached_analysis.incident_id}")
+                    db.delete(cached_analysis)
+                    cleared_count += 1
+            except Exception:
+                # If we can't parse the cache, delete it
+                print(f"🗑️ Clearing corrupted cache for incident {cached_analysis.incident_id}")
+                db.delete(cached_analysis)
+                cleared_count += 1
+        
+        db.commit()
+        print(f"✅ Cleared {cleared_count} old cached analyses without SRE format")
+        
+        return {"message": f"Cleared {cleared_count} old cached analyses", "cleared_count": cleared_count}
+    except Exception as e:
+        print(f"❌ Error clearing cache: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to clear cache: {e}")
 
 @app.get("/api/incidents/{incident_id}/analysis", response_model=AIAnalysisResult)
 def get_cached_analysis(incident_id: int, db: Session = Depends(get_db)):
