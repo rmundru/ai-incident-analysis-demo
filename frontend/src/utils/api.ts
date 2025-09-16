@@ -1,13 +1,14 @@
 import axios from 'axios';
 import { Incident, IncidentList, Team, AIAnalysisResult, CreateIncidentData, UpdateIncidentData } from '../types/incident';
 
-const API_BASE_URL = 'http://localhost:8000';
+const API_BASE_URL = 'http://localhost:8001';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 60000, // 60 second timeout for API calls
 });
 
 export const incidentApi = {
@@ -36,9 +37,39 @@ export const incidentApi = {
   },
 
   // Analyze incident
-  analyzeIncident: async (id: number): Promise<AIAnalysisResult> => {
-    const response = await api.post(`/api/incidents/${id}/analyze`);
-    return response.data;
+  analyzeIncident: async (id: number, forceRegenerate: boolean = false): Promise<AIAnalysisResult> => {
+    try {
+      const response = await api.post(`/api/incidents/${id}/analyze`, null, {
+        params: { force_regenerate: forceRegenerate },
+        timeout: 120000, // 2 minute timeout for analysis calls
+      });
+      return response.data;
+    } catch (error: any) {
+      console.error('Analysis API error:', error);
+      // Add more detailed error information
+      if (error.response) {
+        console.error('Response status:', error.response.status);
+        console.error('Response data:', error.response.data);
+      } else if (error.request) {
+        console.error('No response received:', error.request);
+      } else {
+        console.error('Request setup error:', error.message);
+      }
+      throw error;
+    }
+  },
+
+  // Get cached analysis result (faster, no LLM call)
+  getCachedAnalysis: async (id: number): Promise<AIAnalysisResult | null> => {
+    try {
+      const response = await api.get(`/api/incidents/${id}/analysis`);
+      return response.data;
+    } catch (error: any) {
+      if (error.response?.status === 404) {
+        return null; // No cached analysis found
+      }
+      throw error;
+    }
   },
 
   // Stream incident analysis with progress
@@ -65,8 +96,25 @@ export const incidentApi = {
       }
     };
     
-    eventSource.onerror = () => {
-      onError('Connection error during analysis');
+    eventSource.onerror = (event) => {
+      console.error('EventSource error:', event);
+      console.error('EventSource readyState:', eventSource.readyState);
+      
+      let errorMessage = 'Connection error during analysis';
+      
+      // Provide more specific error based on readyState
+      switch (eventSource.readyState) {
+        case EventSource.CONNECTING:
+          errorMessage = 'Failed to connect to analysis stream';
+          break;
+        case EventSource.CLOSED:
+          errorMessage = 'Analysis stream connection closed unexpectedly';
+          break;
+        default:
+          errorMessage = 'Analysis stream connection error';
+      }
+      
+      onError(errorMessage);
       eventSource.close();
     };
     
@@ -92,6 +140,14 @@ export const incidentApi = {
   // Download Post-Mortem document
   downloadPostMortem: async (id: number): Promise<Blob> => {
     const response = await api.get(`/api/incidents/${id}/postmortem`, {
+      responseType: 'blob'
+    });
+    return response.data;
+  },
+
+  // Download SRE Analysis document
+  downloadSREAnalysis: async (id: number): Promise<Blob> => {
+    const response = await api.get(`/api/incidents/${id}/sre-analysis`, {
       responseType: 'blob'
     });
     return response.data;

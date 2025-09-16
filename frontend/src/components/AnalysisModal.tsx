@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, Brain, Clock, AlertTriangle, Lightbulb, History, Shield } from 'lucide-react';
+import { X, Brain, Clock, AlertTriangle, Lightbulb, History, Shield, ExternalLink } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import { AIAnalysisResult } from '../types/incident';
 import { incidentApi } from '../utils/api';
 
@@ -45,43 +46,46 @@ const AnalysisModal: React.FC<AnalysisModalProps> = ({
     setProgress({ step: 'initializing', message: 'Starting analysis...', progress: 0 });
 
     try {
-      // First try to get cached results quickly
-      const cachedResult = await incidentApi.analyzeIncident(incidentId);
-      if (cachedResult) {
-        // Check if this looks like a cached result
-        const isCached = cachedResult.technical_findings?.some(finding => 
-          finding.includes('Cached analysis') || finding.includes('cached')
-        );
-        
-        if (isCached) {
+      // First check for cached analysis
+      try {
+        const cachedResult = await incidentApi.getCachedAnalysis(incidentId);
+        if (cachedResult) {
           setResults({ ...cachedResult, _cached: true });
           setLoading(false);
           setProgress({ step: 'completed', message: 'Cached analysis loaded!', progress: 100 });
           return;
         }
+      } catch (cacheErr: any) {
+        // If no cached analysis exists (404), continue to generate new analysis
+        if (cacheErr.response?.status !== 404) {
+          console.error('Error fetching cached analysis:', cacheErr);
+        }
       }
       
-      // If not cached or user wants fresh analysis, use streaming
-      const stream = incidentApi.analyzeIncidentStream(
-        incidentId,
-        (progressData) => {
-          setProgress(progressData);
-        },
-        (result) => {
-          setResults({ ...result, _cached: false });
-          setLoading(false);
-          setProgress({ step: 'completed', message: 'Analysis complete!', progress: 100 });
-        },
-        (errorMessage) => {
-          setError(errorMessage);
-          setLoading(false);
-          setProgress({ step: 'error', message: 'Analysis failed', progress: 0 });
-        }
-      );
-      setEventSource(stream);
-    } catch (err) {
-      setError('Failed to start analysis. Please try again.');
+      // Show progress indicators
+      setProgress({ step: 'analyzing', message: 'AI analyzing incident data...', progress: 50 });
+      
+      // Generate new analysis using the working non-streaming API
+      const result = await incidentApi.analyzeIncident(incidentId, false);
+      setResults({ ...result, _cached: false });
       setLoading(false);
+      setProgress({ step: 'completed', message: 'Analysis complete!', progress: 100 });
+      
+    } catch (err: any) {
+      console.error('Analysis error:', err);
+      let errorMessage = 'Failed to start analysis. Please try again.';
+      
+      if (err.response?.status === 408) {
+        errorMessage = 'Analysis timeout - please try again.';
+      } else if (err.response?.status === 500) {
+        errorMessage = 'Analysis service temporarily unavailable.';
+      } else if (err.message?.includes('timeout') || err.code === 'NETWORK_ERROR') {
+        errorMessage = 'Network timeout - please check your connection.';
+      }
+      
+      setError(errorMessage);
+      setLoading(false);
+      setProgress({ step: 'error', message: 'Analysis failed', progress: 0 });
     }
   };
 
@@ -89,26 +93,28 @@ const AnalysisModal: React.FC<AnalysisModalProps> = ({
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{maxWidth: '90vw', width: '1200px', maxHeight: '90vh'}}>
         <div className="modal-header">
           <div className="flex flex-between flex-center">
-            <h2 className="text-xl font-semibold text-gray-900 flex flex-center flex-gap-2">
-              <Brain className="w-5 h-5 text-blue-600" />
-              AI Incident Analysis
-            </h2>
+            <div>
+              <h2 className="text-xl font-semibold text-primary flex flex-center flex-gap-2">
+                <Brain className="w-5 h-5" />
+                AI Incident Analysis
+              </h2>
+              <p className="text-sm text-secondary mt-1">
+                Analysis for: {incidentTitle}
+              </p>
+            </div>
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600"
+              className="btn btn-ghost btn-sm"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-          <p className="text-sm text-gray-600 mt-2">
-            Analysis for: {incidentTitle}
-          </p>
         </div>
 
-        <div className="modal-body">
+        <div className="modal-body" style={{maxHeight: 'calc(90vh - 180px)', overflowY: 'auto'}}>
           {loading && (
             <div className="progress-container text-center p-8">
               <div className="mb-6">
@@ -155,31 +161,224 @@ const AnalysisModal: React.FC<AnalysisModalProps> = ({
           )}
 
           {results && (
-            <div className="analysis-results max-w-4xl mx-auto">
+            <div className="analysis-results">
               {/* SRE Incident Report - Full Report Display */}
               {results.sre_incident_report && (
-                <div className="bg-white border border-gray-200 rounded-lg p-6 mb-6 shadow-sm">
-                  <div className="flex items-start justify-between mb-4">
-                    <h3 className="text-lg font-semibold text-gray-900">🚨 SRE Incident Report</h3>
-                    <div className="flex items-center space-x-2">
-                      {(results as any)?._cached && (
-                        <div className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium">
-                          📋 Cached
-                        </div>
-                      )}
-                      <div className={`px-3 py-1 rounded-full text-sm font-medium ${
-                        results.confidence_assessment.level === 'High' ? 'bg-green-100 text-green-800' :
-                        results.confidence_assessment.level === 'Medium' ? 'bg-yellow-100 text-yellow-800' :
-                        'bg-red-100 text-red-800'
-                      }`}>
-                        {results.confidence_assessment.level} Confidence
+                <div className="card mb-4">
+                  <div style={{
+                    padding: 'var(--space-3) var(--space-4)',
+                    borderBottom: '1px solid var(--color-border-default)',
+                    background: 'var(--color-white)',
+                    marginBottom: 'var(--space-4)'
+                  }}>
+                    <div className="flex flex-between flex-center">
+                      <h3 className="text-lg font-semibold flex flex-center flex-gap-2" style={{marginBottom: '8px'}}>
+                        🚨 SRE Incident Report
+                      </h3>
+                      <div className="flex flex-center flex-gap-3">
+                        {(results as any)?._cached && (
+                          <span className="status-badge status-resolved">
+                            📋 Cached
+                          </span>
+                        )}
+                        <span className={`status-badge status-${
+                          results.confidence_assessment.level === 'High' ? 'resolved' :
+                          results.confidence_assessment.level === 'Medium' ? 'in-progress' :
+                          'open'
+                        }`}>
+                          {results.confidence_assessment.level} Confidence
+                        </span>
+                        <button 
+                          onClick={() => window.open(`/incidents/${incidentId}/analysis`, '_blank')}
+                          className="btn btn-primary btn-sm flex-center flex-gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          Full Report
+                        </button>
                       </div>
                     </div>
                   </div>
-                  <div className="prose prose-sm max-w-none">
-                    <pre className="whitespace-pre-wrap font-mono text-sm bg-gray-50 p-4 rounded border overflow-auto max-h-96">
-                      {results.sre_incident_report}
-                    </pre>
+                  <div style={{
+                    padding: 'var(--space-4)',
+                    background: 'var(--color-white)',
+                    maxHeight: '600px',
+                    overflowY: 'auto'
+                  }}>
+                    <div style={{
+                      width: '100%',
+                      lineHeight: '1.6',
+                      fontSize: '14px',
+                      color: 'var(--color-text-primary)'
+                    }}>
+                      <ReactMarkdown 
+                        components={{
+                          h1: ({children}) => (
+                            <h1 style={{
+                              fontSize: '24px',
+                              fontWeight: 'bold',
+                              color: 'var(--color-text-primary)',
+                              marginBottom: '24px',
+                              marginTop: '0',
+                              paddingBottom: '12px',
+                              borderBottom: '2px solid var(--color-border-default)',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </h1>
+                          ),
+                          h2: ({children}) => (
+                            <h2 style={{
+                              fontSize: '20px',
+                              fontWeight: '600',
+                              color: 'var(--color-text-primary)',
+                              marginBottom: '16px',
+                              marginTop: '32px',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </h2>
+                          ),
+                          h3: ({children}) => (
+                            <h3 style={{
+                              fontSize: '18px',
+                              fontWeight: '500',
+                              color: 'var(--color-text-secondary)',
+                              marginBottom: '12px',
+                              marginTop: '24px',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </h3>
+                          ),
+                          h4: ({children}) => (
+                            <h4 style={{
+                              fontSize: '16px',
+                              fontWeight: '500',
+                              color: 'var(--color-text-secondary)',
+                              marginBottom: '8px',
+                              marginTop: '16px',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </h4>
+                          ),
+                          p: ({children}) => (
+                            <p style={{
+                              color: 'var(--color-text-primary)',
+                              marginBottom: '16px',
+                              lineHeight: '1.6',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </p>
+                          ),
+                          strong: ({children}) => (
+                            <strong style={{fontWeight: '600', color: 'var(--color-text-primary)'}}>
+                              {children}
+                            </strong>
+                          ),
+                          ul: ({children}) => (
+                            <ul style={{
+                              listStyle: 'disc',
+                              listStylePosition: 'inside',
+                              marginBottom: '24px',
+                              paddingLeft: '16px',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </ul>
+                          ),
+                          ol: ({children}) => (
+                            <ol style={{
+                              listStyle: 'decimal',
+                              listStylePosition: 'inside',
+                              marginBottom: '24px',
+                              paddingLeft: '16px',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </ol>
+                          ),
+                          li: ({children}) => (
+                            <li style={{
+                              color: 'var(--color-text-primary)',
+                              marginBottom: '4px',
+                              lineHeight: '1.6',
+                              width: '100%'
+                            }}>
+                              {children}
+                            </li>
+                          ),
+                          code: ({children}) => (
+                            <code style={{
+                              backgroundColor: 'var(--color-bg-card)',
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              fontSize: '13px',
+                              fontFamily: 'monospace',
+                              border: '1px solid var(--color-border-default)'
+                            }}>
+                              {children}
+                            </code>
+                          ),
+                          pre: ({children}) => (
+                            <pre style={{
+                              backgroundColor: 'var(--color-bg-card)',
+                              padding: '16px',
+                              borderRadius: '8px',
+                              overflow: 'auto',
+                              fontSize: '13px',
+                              border: '1px solid var(--color-border-default)',
+                              marginTop: '16px',
+                              marginBottom: '16px',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </pre>
+                          ),
+                          blockquote: ({children}) => (
+                            <blockquote style={{
+                              borderLeft: '4px solid var(--color-primary)',
+                              paddingLeft: '16px',
+                              paddingTop: '8px',
+                              paddingBottom: '8px',
+                              marginTop: '16px',
+                              marginBottom: '16px',
+                              backgroundColor: 'var(--color-bg-subtle)',
+                              borderRadius: '0 8px 8px 0',
+                              width: '100%',
+                              display: 'block',
+                              clear: 'both'
+                            }}>
+                              {children}
+                            </blockquote>
+                          ),
+                          table: ({children}) => (
+                            <div style={{overflowX: 'auto', marginTop: '24px', marginBottom: '24px', width: '100%', clear: 'both'}}>
+                              <table className="table">{children}</table>
+                            </div>
+                          )
+                        }}
+                      >
+                        {results.sre_incident_report}
+                      </ReactMarkdown>
+                    </div>
                   </div>
                 </div>
               )}
@@ -302,39 +501,39 @@ const AnalysisModal: React.FC<AnalysisModalProps> = ({
         </div>
 
         <div className="modal-footer">
-          <div className="flex justify-between items-center w-full">
+          <div className="flex flex-between flex-center w-full">
             <div>
               {results && (results as any)?._cached && (
                 <button 
-                  onClick={() => {
+                  onClick={async () => {
                     setResults(null);
                     setProgress({ step: 'initializing', message: 'Regenerating analysis...', progress: 0 });
-                    
-                    // Force regenerate by using streaming directly
-                    const stream = incidentApi.analyzeIncidentStream(
-                      incidentId,
-                      (progressData) => setProgress(progressData),
-                      (result) => {
-                        setResults({ ...result, _cached: false });
-                        setLoading(false);
-                        setProgress({ step: 'completed', message: 'Fresh analysis complete!', progress: 100 });
-                      },
-                      (errorMessage) => {
-                        setError(errorMessage);
-                        setLoading(false);
-                      }
-                    );
-                    setEventSource(stream);
                     setLoading(true);
+                    setError(null);
+                    
+                    try {
+                      setProgress({ step: 'analyzing', message: 'AI regenerating analysis...', progress: 50 });
+                      
+                      // Force regenerate using non-streaming API
+                      const result = await incidentApi.analyzeIncident(incidentId, true);
+                      setResults({ ...result, _cached: false });
+                      setLoading(false);
+                      setProgress({ step: 'completed', message: 'Fresh analysis complete!', progress: 100 });
+                    } catch (err: any) {
+                      console.error('Regeneration error:', err);
+                      setError('Failed to regenerate analysis. Please try again.');
+                      setLoading(false);
+                      setProgress({ step: 'error', message: 'Regeneration failed', progress: 0 });
+                    }
                   }}
-                  className="btn-primary text-sm"
+                  className="btn btn-primary btn-sm flex-center flex-gap-1"
                   disabled={loading}
                 >
                   🔄 Regenerate Analysis
                 </button>
               )}
             </div>
-            <button onClick={onClose} className="btn-secondary">
+            <button onClick={onClose} className="btn btn-secondary btn-md">
               Close
             </button>
           </div>

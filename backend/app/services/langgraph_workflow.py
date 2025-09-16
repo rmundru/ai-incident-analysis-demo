@@ -390,18 +390,18 @@ class LangGraphIncidentWorkflow:
         return state
     
     def _create_analysis_prompt(self, state: IncidentAnalysisState) -> str:
-        """Create detailed, engineering-focused prompt for LLM analysis"""
+        """Create comprehensive SRE incident report prompt for detailed analysis"""
         
         incident_details = state["incident_details"]
-        logs = state["logs"]
-        changes = state["change_records"]
-        metrics = state["metrics"]
-        past_incidents = state["past_incidents"]
+        logs = state["logs"][:5]  # Limit to 5 most relevant logs
+        changes = state["change_records"][:3]  # Limit to 3 most recent changes
+        metrics = state["metrics"][:5]  # Limit to 5 critical metrics
+        past_incidents = state["past_incidents"][:2]  # Limit to 2 most similar incidents
         
         # Get affected services as comma-separated string
         affected_services_str = ', '.join(incident_details.get('affected_services', [])) if incident_details.get('affected_services') else 'Unknown'
         
-        prompt = f"""You are a senior SRE creating a comprehensive incident report. Generate a professional incident analysis using ONLY the provided evidence data.
+        prompt = f"""You are a Senior SRE conducting a comprehensive incident analysis. Create a DETAILED SRE incident report using the provided evidence.
 
 === INCIDENT DATA ===
 ID: {incident_details.get('incident_id', 'Unknown')}
@@ -420,60 +420,100 @@ Status: {incident_details.get('status', 'Unknown')}
 
 {self._format_past_incidents_for_prompt(past_incidents) if past_incidents else "No similar past incidents found"}
 
-Generate a professional SRE incident report in this EXACT format:
+Create a comprehensive SRE incident report following this EXACT format:
 
-AI SRE Incident Report: Initial Triage & Analysis
-INCIDENT ID: {incident_details.get('incident_id', 'Unknown')}
-SEVERITY: [Assess based on evidence - Critical/High/Medium/Low]
-STATUS: {incident_details.get('status', 'INVESTIGATING')}
-DECLARED: {incident_details.get('timestamp', 'Unknown')}
-SERVICE(S) AFFECTED: {affected_services_str}
-ON-CALL ENGINEER: @incident.responder
+# SRE Incident Analysis Report
 
-1. Executive Summary (TL;DR)
-[2-3 sentence summary of the incident impact and primary hypothesis based on evidence]
+**Incident ID:** {incident_details.get('incident_id', 'Unknown')}  
+**Analysis Date:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S UTC')}  
+**Severity:** {incident_details.get('severity', 'Unknown')}  
+**Affected Services:** {affected_services_str}
 
-Primary Hypothesis ([High|Medium|Low] Confidence): [Root cause hypothesis based on log/metric/change correlation from evidence]
+## 1. Executive Summary
 
-Recommended Immediate Action: [Specific action based on evidence and past incident patterns]
+[Provide a concise summary of the incident, its impact, and primary findings in 2-3 sentences]
 
-2. Incident Timeline (Correlated Events)
-[List 4-6 key events from logs, metrics, and changes in chronological order with actual timestamps from evidence]
+## Primary Hypothesis (High/Medium/Low Confidence)
 
-3. Impact Assessment
-User Impact: [Based on metrics and severity from evidence]
-Business Impact: [Based on affected services and severity from evidence]
-Blast Radius: [Based on affected services and metrics from evidence]
+[State the most likely root cause based on evidence analysis]
 
-4. Automated Data Analysis & Correlation
+## Detailed Analysis
 
-A. Metrics Analysis (The "What")
-[Analyze specific metrics from evidence, reference actual threshold breaches and values]
+### H1 (High/Medium/Low Confidence): [Primary hypothesis title]
 
-B. Log Analysis (The "Why")
-Error Pattern: [Specific log patterns from evidence]
-[Reference actual log messages and timestamps from evidence]
+**Evidence Supporting H1:**
+- [Log evidence]
+- [Metric evidence] 
+- [Change correlation evidence]
 
-C. Change Control Correlation
-[Analyze specific changes from evidence, correlation with timing and risk levels]
+**Analysis:** [Detailed explanation of how evidence supports this hypothesis]
 
-D. Past Incident Correlation
-[Reference similar closed incidents from evidence with their actual resolutions and duration]
+### H2 (High/Medium/Low Confidence): [Secondary hypothesis title]
 
-5. Hypotheses (Ranked by Probability)
-H1 ([High|Medium|Low] Confidence): [Primary hypothesis with evidence references]
-H2 ([High|Medium|Low] Confidence): [Alternative hypothesis with evidence references]
+**Evidence Supporting H2:**
+- [Additional evidence]
+- [Supporting patterns]
 
-6. Recommended Actions
-Immediate Mitigation (To Restore Service)
-[P1] [Specific action based on evidence and past incident resolutions]
-[P2] [Verification step based on metrics to monitor]
+**Analysis:** [Explanation of secondary contributing factors]
 
-Investigation (To Find Root Cause)
-[P1] [Investigation step based on change correlation from evidence]
-[P2] [Follow-up analysis based on log patterns from evidence]
+## Evidence Analysis
 
-CRITICAL: Base ALL analysis on the provided evidence. Reference specific timestamps, metric values, log messages, and past incident resolutions. Do NOT invent data not present in the evidence."""
+### Log Analysis
+{self._format_logs_for_prompt(logs) if logs else "No critical logs available for analysis"}
+
+### Change Correlation Analysis
+{self._format_changes_for_prompt(changes) if changes else "No recent changes detected in the incident timeframe"}
+
+### Metrics Analysis
+{self._format_metrics_for_prompt(metrics) if metrics else "No anomalous metrics detected"}
+
+### Historical Pattern Analysis
+{self._format_past_incidents_for_prompt(past_incidents) if past_incidents else "No similar historical incidents found for pattern matching"}
+
+## Immediate Mitigation
+
+**[P1] Critical Actions (0-30 minutes):**
+- [Immediate action to stop the bleeding]
+- [Emergency rollback if applicable]
+
+**[P2] Stabilization Actions (30-60 minutes):**
+- [Actions to stabilize the system]
+- [Monitoring and verification steps]
+
+## Past Incident Correlations
+
+{self._format_correlation_analysis(past_incidents) if past_incidents else "No historical correlations identified - this appears to be a novel failure pattern"}
+
+## Recommended Actions
+
+### Short-term (0-30 days):
+- [Immediate fixes and monitoring improvements]
+- [Process improvements]
+
+### Long-term (30+ days):
+- [Architectural improvements]
+- [Preventive measures]
+
+## Risk Assessment
+
+**Recurrence Likelihood:** High/Medium/Low  
+**Business Impact:** [Assessment based on affected services and user impact]
+
+### Risk Factors:
+- [Ongoing risks that could cause similar incidents]
+- [Dependencies that remain vulnerable]
+
+## Confidence Assessment
+
+**Overall Confidence:** High/Medium/Low  
+**Reasoning:** [Explanation of confidence level based on evidence quality and analysis depth]
+
+---
+
+**Report prepared by:** SRE Incident Analysis System  
+**Next review date:** [30 days from incident]
+
+IMPORTANT: Use only the evidence provided. Do not speculate. Mark confidence levels appropriately based on evidence strength."""
         
         return prompt
     
@@ -547,211 +587,99 @@ CRITICAL: Base ALL analysis on the provided evidence. Reference specific timesta
             print(f"❌ Failed to log analysis metrics: {e}")
     
     def _format_logs_for_prompt(self, logs: List[Dict]) -> str:
-        """Format log entries with temporal correlation analysis"""
+        """Format critical logs concisely"""
         if not logs:
             return "No relevant logs found"
         
-        formatted = []
-        error_count = 0
-        warn_count = 0
-        high_relevance_count = 0
+        # Only show top 3 critical logs
+        critical_logs = [log for log in logs if log.get('level') in ['ERROR', 'FATAL', 'CRITICAL']][:3]
+        if not critical_logs:
+            critical_logs = logs[:3]
         
-        for log in logs[:15]:  # Show more logs for better analysis
-            timestamp = log.get('timestamp', 'N/A')
+        formatted = []
+        for log in critical_logs:
             level = log.get('level', 'INFO')
             service = log.get('service', 'Unknown')
-            message = log.get('message', 'No message')
-            
-            # Enhanced data from collectors
-            time_offset = log.get('time_offset_from_incident', 0)
-            temporal_relevance = log.get('temporal_relevance', 'UNKNOWN')
-            
-            if level in ['ERROR', 'FATAL', 'CRITICAL']:
-                error_count += 1
-                emoji = "🔴"
-            elif level == 'WARN':
-                warn_count += 1
-                emoji = "🟡"
-            else:
-                emoji = "   "
-            
-            if temporal_relevance == 'HIGH':
-                high_relevance_count += 1
-                relevance_indicator = " [HIGH RELEVANCE]"
-            elif temporal_relevance == 'MEDIUM':
-                relevance_indicator = " [MEDIUM RELEVANCE]"
-            else:
-                relevance_indicator = ""
-            
-            # Format with time offset information
-            offset_str = f"({time_offset:+d}s)" if time_offset != 0 else "(0s)"
-            formatted.append(f"{emoji} {timestamp} {offset_str} [{level}] {service}: {message}{relevance_indicator}")
+            message = log.get('message', 'No message')[:100]  # Limit message length
+            formatted.append(f"[{level}] {service}: {message}")
         
-        summary = f"Log Summary: {error_count} errors, {warn_count} warnings, {high_relevance_count} high-relevance entries, {len(logs)} total\n"
-        summary += "Time offsets show seconds relative to incident occurrence (+/- from incident time)\n"
-        summary += "-" * 80 + "\n"
-        
-        return summary + "\n".join(formatted)
+        return f"Critical Logs ({len(critical_logs)} of {len(logs)}):\n" + "\n".join(formatted)
     
     def _format_changes_for_prompt(self, changes: List[Dict]) -> str:
-        """Format change records with risk and temporal correlation analysis"""
+        """Format recent changes concisely"""
         if not changes:
             return "No recent changes found"
         
+        # Only show top 2 most relevant changes
+        relevant_changes = changes[:2]
+        
         formatted = []
-        high_risk_changes = 0
-        high_correlation_changes = 0
-        
-        for change in changes[:8]:
-            timestamp = change.get('timestamp', 'N/A')
+        for change in relevant_changes:
             service = change.get('service', 'Unknown')
-            description = change.get('description', 'No description')
-            status = change.get('status', 'Unknown')
             change_type = change.get('change_type', 'Unknown')
+            description = change.get('description', 'No description')[:60]  # Limit description
             risk_level = change.get('risk_level', 'Unknown')
-            
-            # Enhanced data from collectors
-            hours_before = change.get('hours_before_incident', 0)
-            correlation_likelihood = change.get('correlation_likelihood', 'UNKNOWN')
-            
-            if risk_level == 'High':
-                high_risk_changes += 1
-                risk_indicator = " [HIGH RISK]"
-            elif risk_level == 'Medium':
-                risk_indicator = " [MEDIUM RISK]"
-            else:
-                risk_indicator = " [LOW RISK]"
-            
-            if correlation_likelihood == 'HIGH':
-                high_correlation_changes += 1
-                correlation_indicator = " [HIGH CORRELATION]"
-            elif correlation_likelihood == 'MEDIUM':
-                correlation_indicator = " [MEDIUM CORRELATION]"
-            else:
-                correlation_indicator = ""
-            
-            status_emoji = "✅" if status == "Completed" else "❌" if status == "Failed" else "🟡"
-            time_info = f"(-{hours_before:.1f}h)" if hours_before > 0 else "(0h)"
-            
-            change_line = f"{status_emoji} {timestamp} {time_info} | {service} | {change_type} | {description}{risk_indicator}{correlation_indicator}"
-            formatted.append(change_line)
+            formatted.append(f"{service}: {change_type} - {description} ({risk_level} risk)")
         
-        summary = f"Change Summary: {high_risk_changes} high-risk changes, {high_correlation_changes} high-correlation changes, {len(changes)} total\n"
-        summary += "Time indicators show hours before incident occurrence\n"
-        summary += "-" * 80 + "\n"
-        
-        return summary + "\n".join(formatted)
+        return f"Recent Changes ({len(relevant_changes)} of {len(changes)}):\n" + "\n".join(formatted)
     
     def _format_metrics_for_prompt(self, metrics: List[Dict]) -> str:
-        """Format metrics with threshold breach analysis and temporal correlation"""
+        """Format critical metrics concisely"""
         if not metrics:
             return "No relevant metrics found"
         
-        formatted = []
-        critical_count = 0
-        warning_count = 0
-        severe_breaches = 0
+        # Only show top 3 critical metrics
+        critical_metrics = [m for m in metrics if m.get('status') in ['CRITICAL', 'WARNING']][:3]
+        if not critical_metrics:
+            critical_metrics = metrics[:3]
         
-        for metric in metrics[:12]:
+        formatted = []
+        for metric in critical_metrics:
             service = metric.get('service', 'Unknown')
             metric_name = metric.get('metric_name', 'Unknown')
             value = metric.get('value', 'N/A')
-            status = metric.get('status', 'Unknown')
             threshold = metric.get('threshold', 'N/A')
-            timestamp = metric.get('timestamp', 'N/A')
-            
-            # Enhanced data from collectors
-            time_offset = metric.get('time_offset_from_incident', 0)
-            temporal_relevance = metric.get('temporal_relevance', 'UNKNOWN')
-            breach_ratio = metric.get('threshold_breach_ratio', 1.0)
-            severity_indicator = metric.get('severity_indicator', 'NORMAL')
-            
-            if status == 'CRITICAL':
-                critical_count += 1
-                status_emoji = "🔴"
-            elif status == 'WARNING':
-                warning_count += 1
-                status_emoji = "🟡"
-            else:
-                status_emoji = "🟢"
-            
-            if severity_indicator == 'SEVERE':
-                severe_breaches += 1
-                severity_info = f" [SEVERE BREACH: {breach_ratio}x threshold]"
-            elif severity_indicator == 'HIGH':
-                severity_info = f" [HIGH BREACH: {breach_ratio}x threshold]"
-            elif breach_ratio > 1.0:
-                severity_info = f" [BREACH: {breach_ratio}x threshold]"
-            else:
-                severity_info = ""
-            
-            if temporal_relevance == 'HIGH':
-                relevance_indicator = " [HIGH RELEVANCE]"
-            elif temporal_relevance == 'MEDIUM':
-                relevance_indicator = " [MEDIUM RELEVANCE]"
-            else:
-                relevance_indicator = ""
-            
-            # Format with time offset information
-            offset_str = f"({time_offset:+d}s)" if time_offset != 0 else "(0s)"
-            unit = metric.get('unit', '')
-            unit_str = f" {unit}" if unit else ""
-            
-            metric_line = f"{status_emoji} {timestamp} {offset_str} | {service} | {metric_name}: {value}{unit_str} (threshold: {threshold}{unit_str}){severity_info}{relevance_indicator}"
-            formatted.append(metric_line)
+            status = metric.get('status', 'OK')
+            formatted.append(f"{service}.{metric_name}: {value} (threshold: {threshold}) [{status}]")
         
-        summary = f"Metrics Summary: {critical_count} critical, {warning_count} warnings, {severe_breaches} severe breaches, {len(metrics)} total\n"
-        summary += "Time offsets show seconds relative to incident occurrence\n"
-        summary += "-" * 90 + "\n"
-        
-        return summary + "\n".join(formatted)
+        return f"Critical Metrics ({len(critical_metrics)} of {len(metrics)}):\n" + "\n".join(formatted)
     
     def _format_past_incidents_for_prompt(self, past_incidents: List[Dict]) -> str:
-        """Format closed past incidents with detailed resolution information"""
+        """Format past incidents concisely"""
         if not past_incidents:
-            return "No similar closed incidents with resolution details found"
+            return "No similar past incidents found"
+        
+        # Only show top 2 most similar incidents
+        similar_incidents = past_incidents[:2]
         
         formatted = []
-        high_similarity_count = 0
-        
-        for incident in past_incidents[:4]:  # Show up to 4 most relevant incidents
+        for incident in similar_incidents:
             incident_id = incident.get('incident_id', 'Unknown')
-            similarity = incident.get('similarity_score', 0)
-            title = incident.get('title', 'Unknown title')
-            root_cause = incident.get('root_cause', 'Unknown root cause')
-            resolution = incident.get('resolution', 'No resolution documented')
-            resolution_steps = incident.get('resolution_steps', 'No detailed steps available')
+            root_cause = incident.get('root_cause', 'Unknown')[:80]  # Limit length
+            resolution = incident.get('resolution', 'Unknown')[:80]  # Limit length
             duration = incident.get('duration_hours', 'N/A')
-            services = incident.get('services_affected', 'Unknown services')
-            lessons_learned = incident.get('lessons_learned', 'No lessons documented')
-            service_overlap = incident.get('service_overlap_count', 0)
-            complexity = incident.get('resolution_complexity', 'UNKNOWN')
-            
-            if similarity > 0.3:
-                high_similarity_count += 1
-                similarity_indicator = " [HIGH SIMILARITY]"
-            elif similarity > 0.15:
-                similarity_indicator = " [MEDIUM SIMILARITY]"
-            else:
-                similarity_indicator = ""
-            
-            # Format with enhanced resolution details
-            incident_block = f"""
-📋 {incident_id}: {title} (Similarity: {similarity:.1%}){similarity_indicator}
-   Affected Services: {services} ({service_overlap} service overlap)
-   Root Cause: {root_cause}
-   Resolution: {resolution}
-   Detailed Steps: {resolution_steps}
-   Duration: {duration}h (Complexity: {complexity})
-   Lessons Learned: {lessons_learned}
-"""
-            formatted.append(incident_block.strip())
+            formatted.append(f"{incident_id}: {root_cause} → {resolution} ({duration}h)")
         
-        summary = f"Historical Resolution Patterns: {len(past_incidents)} closed incidents found, {high_similarity_count} high-similarity\n"
-        summary += "All incidents below are CLOSED with verified resolution details\n"
-        summary += "=" * 90 + "\n"
+        return f"Similar Past Incidents ({len(similar_incidents)} of {len(past_incidents)}):\n" + "\n".join(formatted)
+    
+    def _format_correlation_analysis(self, past_incidents: List[Dict]) -> str:
+        """Format correlation analysis with past incidents"""
+        if not past_incidents:
+            return "No historical correlations identified - this appears to be a novel failure pattern"
         
-        return summary + "\n" + "\n".join(formatted)
+        correlation_text = []
+        for incident in past_incidents[:2]:  # Limit to top 2 most similar
+            incident_id = incident.get('incident_id', 'Unknown')
+            root_cause = incident.get('root_cause', 'Unknown')
+            resolution = incident.get('resolution', 'Unknown')
+            duration = incident.get('duration_hours', 'N/A')
+            
+            correlation_text.append(f"**{incident_id}** (Duration: {duration}h)")
+            correlation_text.append(f"- Root Cause: {root_cause}")
+            correlation_text.append(f"- Resolution: {resolution}")
+            correlation_text.append("")
+        
+        return "\n".join(correlation_text)
     
     def _parse_llm_response(self, response: str, state: IncidentAnalysisState) -> Dict[str, Any]:
         """Parse LLM response from SRE incident report format"""

@@ -39,8 +39,8 @@ class LLMConfig(BaseModel):
     
     # General LLM settings
     temperature: float = 0.1
-    max_tokens: int = 4096
-    timeout: int = 120
+    max_tokens: int = 1500  # Reduced for faster responses
+    timeout: int = 45  # Reduced timeout for quicker failures
 
 class LangSmithConfig(BaseModel):
     """LangSmith observability configuration"""

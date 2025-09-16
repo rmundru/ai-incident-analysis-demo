@@ -280,9 +280,10 @@ async def analyze_incident_stream(incident_id: int, provider: Optional[LLMProvid
 
 @app.post("/api/incidents/{incident_id}/analyze", response_model=AIAnalysisResult)
 def analyze_incident(incident_id: int, force_regenerate: bool = False, provider: Optional[LLMProvider] = Query(None), db: Session = Depends(get_db)):
-    """Trigger agentic AI analysis workflow for an incident with caching"""
+    """Trigger agentic AI analysis workflow for an incident with caching and timeout handling"""
     from .services.agentic_workflow import AgenticWorkflowService
     import json
+    import time
     
     incident = db.query(Incident).filter(Incident.id == incident_id).first()
     if not incident:
@@ -332,7 +333,11 @@ def analyze_incident(incident_id: int, force_regenerate: bool = False, provider:
     workflow_service = AgenticWorkflowService(llm_provider=provider)
     
     try:
+        start_time = time.time()
+        print(f"🚀 Starting analysis for incident {incident_id}")
         analysis_result = workflow_service.analyze_incident(incident.incident_id)
+        duration = time.time() - start_time
+        print(f"✅ Analysis completed in {duration:.2f} seconds")
         
         # Cache the analysis result
         try:
@@ -384,7 +389,9 @@ def analyze_incident(incident_id: int, force_regenerate: bool = False, provider:
         )
         
     except Exception as e:
-        print(f"Error in agentic analysis: {e}")
+        print(f"❌ Error in agentic analysis: {e}")
+        import traceback
+        print(f"❌ Traceback: {traceback.format_exc()}")
         # Fallback to basic analysis if agentic workflow fails
         return AIAnalysisResult(
             root_cause_hypothesis=f"{incident.priority} priority incident requires immediate attention",
@@ -409,11 +416,59 @@ def analyze_incident(incident_id: int, force_regenerate: bool = False, provider:
             severity_assessment=f"{incident.priority} priority incident requires immediate attention"
         )
 
+@app.get("/api/incidents/{incident_id}/analysis", response_model=AIAnalysisResult)
+def get_cached_analysis(incident_id: int, db: Session = Depends(get_db)):
+    """Get cached analysis result for an incident (no LLM call)"""
+    import json
+    
+    incident = db.query(Incident).filter(Incident.id == incident_id).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    
+    # Check for cached analysis result
+    cached_analysis = db.query(AnalysisResult).filter(AnalysisResult.incident_id == incident_id).first()
+    if not cached_analysis:
+        raise HTTPException(status_code=404, detail="No cached analysis found for this incident")
+    
+    try:
+        cached_data = json.loads(cached_analysis.analysis_data)
+        evidence_summary = cached_data.get("evidence_summary", {})
+        confidence_assessment = cached_data.get("confidence_assessment", {})
+        
+        return AIAnalysisResult(
+            root_cause_hypothesis=cached_data.get("root_cause_hypothesis", "Analysis completed"),
+            evidence_summary=EvidenceSummary(
+                log_analysis=evidence_summary.get("log_analysis", "No log analysis available"),
+                change_correlation=evidence_summary.get("change_correlation", "No change correlation analysis"),
+                metric_analysis=evidence_summary.get("metric_analysis", "No metrics analysis available"),
+                historical_pattern=evidence_summary.get("historical_pattern", "No historical pattern analysis")
+            ),
+            technical_findings=cached_data.get("technical_findings", ["Cached analysis available"]),
+            immediate_actions=cached_data.get("immediate_actions", ["Review cached analysis"]),
+            preventive_measures=cached_data.get("preventive_measures", ["Implement standard monitoring"]),
+            confidence_assessment=ConfidenceAssessment(
+                level=confidence_assessment.get("level", "Medium"),
+                reasoning=confidence_assessment.get("reasoning", "Cached analysis result")
+            ),
+            estimated_resolution_time=cached_data.get("estimated_resolution_time", "Time estimate not available"),
+            past_incidents=cached_data.get("past_incidents", []),
+            # New SRE report format
+            sre_incident_report=cached_data.get("sre_incident_report"),
+            # Legacy compatibility
+            potential_causes=cached_data.get("technical_findings", ["Cached analysis"]),
+            suggested_actions=cached_data.get("immediate_actions", ["Review cached analysis"]),
+            severity_assessment=cached_data.get("root_cause_hypothesis", "Cached analysis")
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error loading cached analysis: {e}")
+
 @app.get("/api/incidents/{incident_id}/rca")
 def download_rca(incident_id: int, db: Session = Depends(get_db)):
-    """Generate and download Root Cause Analysis document"""
+    """Generate and download Root Cause Analysis document as PDF"""
     from fastapi.responses import Response
     from .services.agentic_workflow import AgenticWorkflowService
+    from .services.pdf_service import PDFDocumentService
+    import json
     
     incident = db.query(Incident).filter(Incident.id == incident_id).first()
     if not incident:
@@ -423,8 +478,9 @@ def download_rca(incident_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="RCA documents can only be generated for closed incidents")
     
     try:
-        # Initialize agentic workflow service
+        # Initialize services
         workflow_service = AgenticWorkflowService()
+        pdf_service = PDFDocumentService()
         
         # Prepare incident data for RCA generation
         incident_data = {
@@ -443,14 +499,28 @@ def download_rca(incident_id: int, db: Session = Depends(get_db)):
             }
         }
         
-        # Generate RCA document
-        rca_content = workflow_service.generate_rca_document(incident.incident_id, incident_data)
+        # Check for cached analysis to include in RCA
+        cached_analysis = db.query(AnalysisResult).filter(AnalysisResult.incident_id == incident_id).first()
+        if cached_analysis:
+            try:
+                cached_data = json.loads(cached_analysis.analysis_data)
+                incident_data.update(cached_data)
+            except:
+                pass  # If parsing fails, use default data
         
-        # Return as downloadable text file
+        # If no cached analysis, generate a basic one
+        if not cached_analysis:
+            analysis_result = workflow_service.analyze_incident(incident.incident_id)
+            incident_data.update(analysis_result)
+        
+        # Generate RCA document as PDF
+        pdf_bytes = pdf_service.generate_rca_pdf(incident_data)
+        
+        # Return as downloadable PDF file
         return Response(
-            content=rca_content,
-            media_type="text/plain",
-            headers={"Content-Disposition": f"attachment; filename=RCA-{incident.incident_id}.txt"}
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=RCA-{incident.incident_id}.pdf"}
         )
         
     except Exception as e:
@@ -459,9 +529,11 @@ def download_rca(incident_id: int, db: Session = Depends(get_db)):
 
 @app.get("/api/incidents/{incident_id}/postmortem")
 def download_postmortem(incident_id: int, db: Session = Depends(get_db)):
-    """Generate and download Post-Mortem document"""
+    """Generate and download Post-Mortem document as PDF"""
     from fastapi.responses import Response
     from .services.agentic_workflow import AgenticWorkflowService
+    from .services.pdf_service import PDFDocumentService
+    import json
     
     incident = db.query(Incident).filter(Incident.id == incident_id).first()
     if not incident:
@@ -471,8 +543,9 @@ def download_postmortem(incident_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Post-Mortem documents can only be generated for closed incidents")
     
     try:
-        # Initialize agentic workflow service
+        # Initialize services
         workflow_service = AgenticWorkflowService()
+        pdf_service = PDFDocumentService()
         
         # Prepare incident data for Post-Mortem generation
         incident_data = {
@@ -491,19 +564,84 @@ def download_postmortem(incident_id: int, db: Session = Depends(get_db)):
             }
         }
         
-        # Generate Post-Mortem document
-        postmortem_content = workflow_service.generate_postmortem_document(incident.incident_id, incident_data)
+        # Check for cached analysis to include in Post-Mortem
+        cached_analysis = db.query(AnalysisResult).filter(AnalysisResult.incident_id == incident_id).first()
+        if cached_analysis:
+            try:
+                cached_data = json.loads(cached_analysis.analysis_data)
+                incident_data.update(cached_data)
+            except:
+                pass  # If parsing fails, use default data
         
-        # Return as downloadable text file
+        # If no cached analysis, generate a basic one
+        if not cached_analysis:
+            analysis_result = workflow_service.analyze_incident(incident.incident_id)
+            incident_data.update(analysis_result)
+        
+        # Generate Post-Mortem document as PDF
+        pdf_bytes = pdf_service.generate_postmortem_pdf(incident_data)
+        
+        # Return as downloadable PDF file
         return Response(
-            content=postmortem_content,
-            media_type="text/plain",
-            headers={"Content-Disposition": f"attachment; filename=PostMortem-{incident.incident_id}.txt"}
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=PostMortem-{incident.incident_id}.pdf"}
         )
         
     except Exception as e:
         print(f"Error generating Post-Mortem document: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate Post-Mortem document")
+
+@app.get("/api/incidents/{incident_id}/sre-analysis")
+def download_sre_analysis(incident_id: int, db: Session = Depends(get_db)):
+    """Generate and download SRE Analysis Report as PDF"""
+    from fastapi.responses import Response
+    from .services.pdf_service import PDFDocumentService
+    import json
+    
+    incident = db.query(Incident).filter(Incident.id == incident_id).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    
+    # Check for cached analysis
+    cached_analysis = db.query(AnalysisResult).filter(AnalysisResult.incident_id == incident_id).first()
+    if not cached_analysis:
+        raise HTTPException(status_code=404, detail="No analysis found for this incident. Please analyze the incident first.")
+    
+    try:
+        # Initialize PDF service
+        pdf_service = PDFDocumentService()
+        
+        # Parse cached analysis data
+        cached_data = json.loads(cached_analysis.analysis_data)
+        
+        # Prepare incident data
+        incident_data = {
+            "incident_details": {
+                "incident_id": incident.incident_id,
+                "title": incident.title,
+                "description": incident.description,
+                "status": incident.status,
+                "priority": incident.priority,
+                "impacted_services": incident.affected_systems or "Multiple services",
+                "timestamp": incident.created_at.isoformat() if incident.created_at else "",
+            }
+        }
+        incident_data.update(cached_data)
+        
+        # Generate SRE Analysis document as PDF
+        pdf_bytes = pdf_service.generate_sre_analysis_pdf(incident_data)
+        
+        # Return as downloadable PDF file
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename=SRE-Analysis-{incident.incident_id}.pdf"}
+        )
+        
+    except Exception as e:
+        print(f"Error generating SRE Analysis document: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate SRE Analysis document")
 
 if __name__ == "__main__":
     import uvicorn

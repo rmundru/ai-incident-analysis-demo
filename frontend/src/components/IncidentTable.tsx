@@ -34,9 +34,9 @@ const IncidentTable: React.FC<IncidentTableProps> = ({ incidents, loading = fals
 
   if (loading) {
     return (
-      <div className="bg-white rounded-lg border border-gray-200">
+      <div className="table-container">
         <div className="p-8 text-center">
-          <div className="animate-spin w-12 h-12 border-b-2 border-blue-600 rounded-full mx-auto mb-4"></div>
+          <div className="loading-spinner mx-auto mb-4"></div>
           <p className="text-gray-600">Loading incidents...</p>
         </div>
       </div>
@@ -44,58 +44,81 @@ const IncidentTable: React.FC<IncidentTableProps> = ({ incidents, loading = fals
   }
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200">
+    <div className="card">
       {/* Header with search and filters */}
-      <div className="p-6 border-b border-gray-200">
-        <div className="flex flex-between mb-4">
-          <h2 className="text-xl font-semibold text-gray-900">All Incidents</h2>
-          <div className="text-sm text-gray-500">
-            {filteredIncidents.length} of {incidents.length} incidents
+      <div className="card-header">
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h2 className="text-2xl font-bold text-gray-900 mb-1">All Incidents</h2>
+            <p className="text-sm text-gray-500">
+              {filteredIncidents.length} of {incidents.length} incidents
+            </p>
+          </div>
+          <div className="flex flex-center flex-gap-2">
+            <div className="status-badge status-resolved">
+              Total: {incidents.length}
+            </div>
+            <div className="status-badge status-open">
+              Open: {incidents.filter(i => i.status === 'Open').length}
+            </div>
+            <div className="status-badge status-in-progress">
+              In Progress: {incidents.filter(i => i.status === 'In Progress').length}
+            </div>
+            <div className="status-badge status-resolved">
+              Resolved: {incidents.filter(i => i.status === 'Resolved').length}
+            </div>
+            <div className="status-badge status-closed">
+              Closed: {incidents.filter(i => i.status === 'Closed').length}
+            </div>
           </div>
         </div>
         
         {/* Search and Filters */}
-        <div className="flex flex-gap-4 mb-4">
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="flex-1 min-w-0 input-group">
+            <Search className="input-icon w-4 h-4" />
             <input
               type="text"
               placeholder="Search incidents..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              className="form-input"
             />
           </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="all">All Statuses</option>
-            <option value="Open">Open</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Resolved">Resolved</option>
-            <option value="Closed">Closed</option>
-          </select>
+          <div className="flex gap-3">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="form-select min-w-0"
+              style={{ minWidth: '140px' }}
+            >
+              <option value="all">All Statuses</option>
+              <option value="Open">Open</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Resolved">Resolved</option>
+              <option value="Closed">Closed</option>
+            </select>
 
-          <select
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="all">All Priorities</option>
-            <option value="Critical">Critical</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
-          </select>
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              className="form-select min-w-0"
+              style={{ minWidth: '140px' }}
+            >
+              <option value="all">All Priorities</option>
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+          </div>
         </div>
       </div>
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full">
+        <table className="table">
           <thead className="bg-gray-50">
             <tr>
               <th className="p-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
